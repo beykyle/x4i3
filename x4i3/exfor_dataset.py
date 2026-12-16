@@ -22,7 +22,7 @@
 # along with this program; if not, write to the Free Software Foundation,
 # Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 
-from .exfor_utilities import unique, COMMENTSTRING
+from .exfor_utilities import unique, COMMENTSTRING, x4Dictionaries
 from .exfor_exceptions import NoValuesGivenError, NoUncertaintyGivenError
 from .exfor_section import X4BibMetaData
 from .exfor_column_parsing import (condenseColumn,
@@ -432,11 +432,49 @@ class X4EnergyAngleDistDataSet(X4DataSet):
                       failIfMissingErrors=False): raise NotImplementedError()
 
 
+def _getBranchCodes():
+    """
+    SF5 ("branch") codes, e.g. PAR (partial), CN, DI, CUM, IND, taken from the
+    leading subfield of the keys of the EXFOR quantities dictionary (dict 36),
+    whose keys are written as SF5,SF6,SF7,SF8.  Compound codes such as CN/PAR
+    are kept whole and also split into their parts; the parentheses of codes
+    like (CUM) are stripped since the reaction parser drops them.  Codes that
+    name a component of the observable rather than a branch of the reaction
+    are left out, since they distinguish genuinely different quantities: the
+    numeric ones (e.g. 20, 21, 22 for tensor components T20, T21, T22, or
+    1, 2 for resonance channels) and the spin components LL, LS, NN, SL, SS
+    (e.g. A(LL) vs A(NN)).
+    """
+    spinComponents = ('LL', 'LS', 'NN', 'SL', 'SS')
+    codes = set()
+    for k in x4Dictionaries['Quantities']:
+        sf5 = k.split(',')[0]
+        parts = [c.replace('(', '').replace(')', '') for c in sf5.split('/')]
+        if any(c.isdigit() or c in spinComponents for c in parts):
+            continue
+        codes.update(c for c in parts + ['/'.join(parts)] if c)
+    return codes
+
+
+x4BranchCodes = _getBranchCodes()
+
+
+def stripBranchCode(quant):
+    """Remove a leading SF5 branch code (e.g. PAR) from a reaction quantity list"""
+    if len(quant) > 1 and quant[0] in x4BranchCodes:
+        return quant[1:]
+    return quant
+
+
 def X4DataSetFactory(quant, meta=[None, None], common=[
                      None, None], reaction=None, monitor=None, data=None, pointer=None):
     if quant == 'Coupled':
         quant_list = unique(
             [i.quantity for i in reaction[0].reaction_list])
+        if len(quant_list) > 1:
+            # Quantities differing only by an SF5 branch code (e.g. ,,DA and
+            # ,PAR,DA) are the same physical quantity
+            quant_list = unique(list(map(stripBranchCode, quant_list)))
         if len(quant_list) == 1:
             quant = quant_list[0]
         else:

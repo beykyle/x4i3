@@ -30,6 +30,8 @@ import unittest
 from x4i3 import exfor_entry
 from x4i3 import exfor_subentry
 from x4i3 import exfor_section
+from x4i3 import exfor_dataset
+from x4i3.exfor_reactions import X4ReactionCombination
 from x4i3.tests import __path__
 
 test_entry = (
@@ -323,6 +325,81 @@ class TestX4Entry(unittest.TestCase):
         #open( 'a', mode='w' ).writelines( str( ds[ ('12898', '12898002', '1') ] ) )
         #open( 'b', mode='w' ).writelines( answer )
         self.assertEqual(str(ds[('12898', '12898002', '1')]), answer)
+
+
+test_entry_3 = (
+    ''.join(
+        open(
+            __path__[0] +
+            os.sep +
+            '13585.x4',
+            mode='r').readlines())).replace(
+                '\r',
+    '')
+
+
+def split_subentries(entry_text):
+    subents = []
+    this_subent = ''
+    for line in entry_text.split('\n'):
+        if line.startswith('ENTRY') or line.startswith('ENDENTRY'):
+            continue
+        this_subent += line + '\n'
+        if line.startswith('ENDSUBENT'):
+            subents.append(this_subent)
+            this_subent = ''
+    return subents
+
+
+class TestX4EntryCoupledSameQuantity(unittest.TestCase):
+    """
+    13585002 is ((...(N,EL)...,,DA)+(...(N,INL)...,PAR,DA)): the two terms
+    differ only by the SF5 branch code PAR, so they are the same quantity
+    """
+    key = ('13585', '13585002', ' ')
+
+    def test_getDataSets(self):
+        entry = exfor_entry.X4Entry(split_subentries(test_entry_3))
+        ds = entry.getDataSets()
+        self.assertIn(self.key, ds)
+        self.assertNotIn(self.key, entry.errors)
+        d = ds[self.key]
+        self.assertIsInstance(d, exfor_dataset.X4AngularDistributionDataSet)
+        self.assertIsInstance(d.reaction[0], X4ReactionCombination)
+        self.assertEqual([r.quantity for r in d.reaction[0].reaction_list],
+                         [['DA'], ['PAR', 'DA']])
+        self.assertEqual(d.labels, ['E-LVL', 'EN', 'ANG', 'DATA', 'DATA-ERR'])
+        self.assertEqual(d.units, ['MEV', 'MEV', 'ADEG', 'B/SR', 'PER-CENT'])
+        self.assertEqual(len(d.data), 6)
+        self.assertEqual(d.data[0], [0.65, 4.5, 17.27, 1.92, 3.039])
+        self.assertEqual(d.data[-1], [0.65, 9.99, 157.5, 0.01865, 6.817])
+
+    def test_different_quantities_still_raise(self):
+        # Same entry, but the elastic term is now an integrated cross section
+        text = test_entry_3.replace('48-CD-0,,DA)+', '48-CD-0,,SIG)+')
+        self.assertNotEqual(text, test_entry_3)
+        entry = exfor_entry.X4Entry(split_subentries(text))
+        self.assertNotIn(self.key, entry.getDataSets())
+        self.assertIn('NotImplementedError', entry.errors[self.key])
+        self.assertIn('Coupled data with different quantities',
+                      entry.errors[self.key])
+
+    def test_factory_different_quantities_raise(self):
+        reaction = [X4ReactionCombination(
+            '((48-CD-0(N,EL)48-CD-0,,SIG)+(48-CD-0(N,INL)48-CD-0,PAR,DA))')]
+        with self.assertRaises(NotImplementedError):
+            exfor_dataset.X4DataSetFactory('Coupled', reaction=reaction)
+
+    def test_stripBranchCode(self):
+        strip = exfor_dataset.stripBranchCode
+        self.assertEqual(strip(['PAR', 'DA']), ['DA'])
+        self.assertEqual(strip(['CN/PAR', 'SIG']), ['SIG'])
+        self.assertEqual(strip(['DA']), ['DA'])
+        # Components of the observable are not branch codes
+        self.assertEqual(strip(['NN', 'POL/DA', 'ANA']),
+                         ['NN', 'POL/DA', 'ANA'])
+        self.assertEqual(strip(['20', 'POL/DA', 'TAP']),
+                         ['20', 'POL/DA', 'TAP'])
 
 
 class TestX4BibSection(unittest.TestCase):
