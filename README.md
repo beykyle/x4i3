@@ -1,6 +1,8 @@
 ![PyPI](https://img.shields.io/pypi/v/x4i3)
 [![CI](https://github.com/afedynitch/x4i3/actions/workflows/release.yml/badge.svg)](https://github.com/afedynitch/x4i3/actions/workflows/release.yml)
 
+Note: this is Kyle Beyer's fork, which I maintain as a dependency for [exfor-tools](https://github.com/beykyle/exfor_tools). The original code is [github.com/afedynitch/x4i3/](https://github.com/afedynitch/x4i3/). I will contribute any useful changes made in this fork back to the original via PR.
+
 # x4i3 - The EXFOR Interface [for Python 3]
 
 This package `x4i3` is a fork of the original `x4i` developed by David A. Brown (LLNL, Livermore CA, 94550). This pure python software acts as an interface to [Experimental Nuclear Reaction Data (EXFOR)](https://www-nds.iaea.org/exfor/) that the [International Atomic Energy Agency (IAEA)](https://www-nds.iaea.org/nrdc/) actively maintains.
